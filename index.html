@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>隧道爆破施工与超挖超耗管控平台</title>
+<link rel="stylesheet" href="styles.css">
+<script src="vendor/xlsx-js-style.js"></script>
+<script src="vendor/chart.umd.min.js"></script>
+<script src="seed-data.js"></script>
+</head>
+<body>
+
+<!-- ===== 登录/注册页（仅云端模式显示） ===== -->
+<div id="loginView" class="login-view hidden">
+  <div class="login-card">
+    <div class="login-brand"><div class="logo">隧</div><div>
+      <div class="login-title">隧道爆破施工与超挖超耗管控平台</div>
+      <div class="login-sub">登录后查看与录入数据；新同事可先注册再登录</div>
+    </div></div>
+    <div class="login-tabs">
+      <button type="button" id="tabLogin" class="login-tab active">登录</button>
+      <button type="button" id="tabRegister" class="login-tab">注册新账号</button>
+    </div>
+    <div class="login-field"><label id="loginUserLabel">用户名</label><input id="loginEmail" type="text" autocomplete="username" placeholder="请输入用户名（如：张三）"></div>
+    <div class="login-field"><label>密码</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="请输入密码（至少 6 位）"></div>
+    <div id="loginConfirmWrap" class="login-field hidden"><label>确认密码</label><input id="loginPassword2" type="password" autocomplete="new-password" placeholder="请再次输入密码"></div>
+    <div id="loginMsg" class="msg"></div>
+    <button id="loginBtn" class="btn-primary login-btn">登录</button>
+    <p id="loginNote" class="login-note">没有账号？点上方「注册新账号」，用用户名 + 密码（至少 6 位）自行注册。</p>
+    <p class="login-note">删除规则：普通账号只能删除自己上传后 24 小时内的数据；管理员可操作全部数据。</p>
+  </div>
+</div>
+
+<!-- ===== 主应用（云端模式下需登录后使用；本机模式下打开即用） ===== -->
+<div id="appView" class="app">
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo">隧</div>
+      <div>
+        <div class="title">隧道爆破施工与超挖超耗管控平台</div>
+        <div class="subtitle">录入 · 自动整理 · 下载汇总表 · 可视化</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="userChip" class="user-chip hidden" title="当前登录账号"></span>
+      <button id="logoutBtn" class="btn-ghost hidden" title="退出当前账号">退出登录</button>
+      <button id="cloudStatus" class="cloud-status" title="数据存储状态">本机存储</button>
+      <button id="exportAllBtn" class="btn-ghost" title="把本机所有数据导出成一个文件，可发给别人">导出数据</button>
+      <button id="importAllBtn" class="btn-ghost" title="导入别人发来的数据文件">导入数据</button>
+      <input id="importAllFile" type="file" accept=".json" hidden>
+    </div>
+  </header>
+
+  <!-- 项目选择 -->
+  <section id="projectPage" class="page">
+    <div class="page-head">
+      <div>
+        <h2>选择项目</h2>
+        <p class="desc">点击项目查看最新一期、历史趋势，或录入新数据。云端模式下所有账号共用同一份数据（需登录），可用右上角「导出数据」备份。</p>
+      </div>
+      <div class="head-actions">
+        <button id="mainDownloadBtn" class="btn-primary" title="按项目 → 日期 → 隧道逐级选择，下载汇总表格式的 Excel">下载数据</button>
+      </div>
+    </div>
+    <div id="projectGrid" class="project-grid"></div>
+
+    <div class="section-title"><h3>近期报送动态</h3></div>
+    <div id="recentReports" class="recent-list"></div>
+  </section>
+
+  <!-- 项目详情 -->
+  <section id="detailPage" class="page hidden">
+    <div class="crumb"><a href="#" id="backToProjects">← 返回项目列表</a> <span>/</span> <span id="crumbName"></span></div>
+    <div class="page-head">
+      <div>
+        <h2 id="detailTitle">项目概览</h2>
+        <p id="detailDesc" class="desc"></p>
+      </div>
+      <div class="head-actions">
+        <select id="periodSelect" class="select"></select>
+        <button id="downloadBtn" class="btn-outline">下载本期</button>
+        <button id="downloadRangeBtn" class="btn-outline">下载日期范围</button>
+        <button id="downloadAllBtn" class="btn-outline">下载全部期次</button>
+        <button id="deleteDataBtn" class="btn-danger-outline">删除数据</button>
+        <button id="fillBtn" class="btn-outline">在线填报</button>
+        <button id="uploadBtn" class="btn-primary">上传报送数据</button>
+      </div>
+    </div>
+
+    <div id="kpiRow" class="kpi-row"></div>
+
+    <div class="tabbar">
+      <button class="tab active" data-tab="charts">数据看板</button>
+      <button class="tab" data-tab="rows">数据明细</button>
+      <button class="tab" data-tab="history">历史数据</button>
+    </div>
+
+    <div id="tab-charts" class="tab-panel">
+      <div id="aiSummaryBox" class="summary-box"></div>
+      <div class="period-banner" id="periodBanner"></div>
+
+      <div class="compare-bar">
+        <span class="cb-label">围岩等级对比基准</span>
+        <select id="baseMode" class="select">
+          <option value="history">历史平均（不含当期）</option>
+          <option value="day">指定某一天</option>
+          <option value="range">日期范围平均</option>
+        </select>
+        <select id="baseDay" class="select hidden"></select>
+        <input type="date" id="baseFrom" class="hf-date hidden">
+        <span id="baseSep" class="hf-sep hidden">至</span>
+        <input type="date" id="baseTo" class="hf-date hidden">
+        <button id="baseApplyBtn" class="btn-outline">应用对比</button>
+        <span id="baseInfo" class="cb-info"></span>
+      </div>
+
+      <div class="chart-grid">
+        <div class="card chart-card"><h4>单循环平均线性超挖明细（含 15cm 控制线）</h4><canvas id="chartCycleOver"></canvas></div>
+        <div class="card chart-card"><h4>单循环喷射砼消耗系数明细（含 2.0 控制线）</h4><canvas id="chartCycleCoef"></canvas></div>
+        <div class="card chart-card"><h4>隧道超挖排行（Top 10）</h4><canvas id="chartTunnel"></canvas></div>
+        <div class="card chart-card"><h4>各隧道消耗系数对比（Top 10）</h4><canvas id="chartTunnelCoef"></canvas></div>
+        <div class="card chart-card"><h4>各围岩等级平均线性超挖对比（cm）</h4><canvas id="chartRockOver"></canvas></div>
+        <div class="card chart-card"><h4>各围岩等级平均消耗系数对比</h4><canvas id="chartRockCoef"></canvas></div>
+        <div class="card chart-card hist-split-card"><h4>平均线性超挖分布区间（循环数）</h4>
+          <div class="hist-split">
+            <div class="hist-canvas-wrap"><canvas id="chartOverHist"></canvas></div>
+            <div id="overHistDetail" class="bin-detail"></div>
+          </div>
+        </div>
+        <div class="card chart-card"><h4>当期综合管控雷达图</h4><canvas id="chartRadar"></canvas></div>
+      </div>
+    </div>
+
+    <div id="tab-rows" class="tab-panel hidden">
+      <div class="card table-card">
+        <div class="table-tools">
+          <input id="rowSearch" type="text" placeholder="搜索隧道名称 / 围岩等级 / 日期">
+          <span id="rowCount" class="muted"></span>
+        </div>
+        <div class="table-scroll">
+          <table id="rowsTable">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-history" class="tab-panel hidden">
+      <div class="hist-trend-title">历期趋势（按施工日期）</div>
+      <div class="chart-grid hist-trend-grid">
+        <div class="card chart-card"><h4>历期平均线性超挖趋势（cm）</h4><canvas id="chartHistOver"></canvas></div>
+        <div class="card chart-card"><h4>历期喷射砼消耗系数趋势</h4><canvas id="chartHistCoef"></canvas></div>
+      </div>
+      <div class="history-filter">
+        <span class="hf-label">数据日期</span>
+        <input type="date" id="histFrom" class="hf-date">
+        <span class="hf-sep">至</span>
+        <input type="date" id="histTo" class="hf-date">
+        <button id="histFilterBtn" class="btn-outline">筛选</button>
+        <button id="histAllBtn" class="btn-ghost">全部</button>
+        <span id="histCount" class="hf-count"></span>
+      </div>
+      <div class="history-list" id="historyList"></div>
+    </div>
+  </section>
+
+  <!-- 在线填报 -->
+  <section id="fillPage" class="page hidden">
+    <div class="crumb"><a href="#" id="fillBack">← 返回项目详情</a> <span>/</span> <span id="fillCrumbName"></span> <span>/</span> <span>在线填报</span></div>
+    <div class="page-head">
+      <div>
+        <h2>在线填报 · <span id="fillProjectName"></span></h2>
+        <p class="desc">按 010 报送表格式逐行填写，派生列自动计算。可保存草稿，下次继续填写。</p>
+      </div>
+    </div>
+    <div class="fill-meta">
+      <div class="field"><label>期次</label><input id="fillPeriod" type="text" placeholder="如：2026.12.10"></div>
+      <div class="field"><label>填报人</label><input id="fillReporter" type="text" placeholder="报送人姓名"></div>
+      <div class="field"><label>载入已有数据（继续填写）</label><select id="fillLoadSelect" class="select"><option value="">— 新建空白表 —</option></select></div>
+      <div class="field fill-actions-field"><label>&nbsp;</label>
+        <button id="fillLoadBtn" class="btn-outline">载入</button>
+        <button id="fillImportBtn" class="btn-outline">导入 Excel 填入</button>
+        <input id="fillFileInput" type="file" accept=".xlsx,.xls" hidden>
+      </div>
+    </div>
+    <div class="fill-toolbar">
+      <div class="fill-tip" id="fillTip">共 0 个循环 · 派生列自动计算</div>
+      <div class="fill-tool-btns">
+        <button id="fillAddRow" class="btn-outline">＋ 新增一行</button>
+        <button id="fillSaveDraft" class="btn-outline">保存草稿</button>
+        <button id="fillSubmit" class="btn-primary">保存并归纳</button>
+      </div>
+    </div>
+    <div id="fillTableWrap" class="fill-table-wrap"></div>
+    <div id="fillMsg" class="msg"></div>
+  </section>
+</div>
+
+<!-- ===== 上传弹窗 ===== -->
+<div id="uploadModal" class="modal hidden">
+  <div class="modal-mask"></div>
+  <div class="modal-body">
+    <div class="modal-head"><h3>上传报送数据（010 表）</h3><button id="closeUpload" class="modal-x">×</button></div>
+    <div class="field">
+      <label>所属期次</label>
+      <input id="uploadPeriod" type="text" placeholder="如：2026.12.4-12.6">
+    </div>
+    <div class="field">
+      <label>填报人</label>
+      <input id="uploadReporter" type="text" placeholder="报送人姓名">
+    </div>
+    <div class="drop-zone" id="dropZone">
+      <div class="drop-icon">⬆</div>
+      <div>点击选择或拖拽 Excel 文件到此处</div>
+      <div class="muted">支持 .xlsx / .xls，自动识别「010 报送表」表头并归纳为汇总表格式</div>
+      <input id="fileInput" type="file" accept=".xlsx,.xls" hidden>
+    </div>
+    <div id="uploadPreview" class="upload-preview hidden"></div>
+    <div id="uploadMsg" class="msg"></div>
+    <div class="modal-foot">
+      <button id="cancelUpload" class="btn-ghost">取消</button>
+      <button id="loadToFillBtn" class="btn-outline" disabled>载入表格逐条确认（冲突标红）</button>
+      <button id="confirmUpload" class="btn-primary" disabled>仅导入新增</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 删除数据弹窗 ===== -->
+<div id="deleteModal" class="modal hidden">
+  <div class="modal-mask"></div>
+  <div class="modal-body delete-modal-body">
+    <div class="modal-head"><h3>删除已上传的数据</h3><button id="closeDelete" class="modal-x">×</button></div>
+    <p class="muted delete-hint">按上传记录（期次）列出。传错文件时，点对应记录右侧「删除」→ 再点一次「确认删除」即可移除该次上传的全部循环明细，删除后不可恢复。<br>删除权限：普通账号只能删除<b>自己上传后 24 小时内</b>的数据（超过 1 天或别人上传的会显示「不可删除」）；管理员可删除全部。</p>
+    <div id="deleteList" class="delete-list"></div>
+    <div id="deleteMsg" class="msg"></div>
+    <div class="modal-foot">
+      <button id="cancelDelete" class="btn-ghost">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 下载日期范围弹窗 ===== -->
+<div id="rangeModal" class="modal hidden">
+  <div class="modal-mask"></div>
+  <div class="modal-body">
+    <div class="modal-head"><h3>下载指定日期范围的数据</h3><button id="closeRange" class="modal-x">×</button></div>
+    <p class="muted range-hint">按已有施工日期选择起止范围，导出与原汇总表格式一致的 Excel。</p>
+    <div class="field">
+      <label>起始日期</label>
+      <select id="rangeFrom" class="select"></select>
+    </div>
+    <div class="field">
+      <label>结束日期</label>
+      <select id="rangeTo" class="select"></select>
+    </div>
+    <label class="chk-line"><input type="checkbox" id="rangeSplit"> 按天分成多个 Sheet（不勾选则合并为一张表）</label>
+    <div id="rangeInfo" class="msg"></div>
+    <div class="modal-foot">
+      <button id="cancelRange" class="btn-ghost">取消</button>
+      <button id="confirmRange" class="btn-primary">下载</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<!-- ===== 主页分级下载弹窗（项目 → 日期 → 隧道） ===== -->
+<div id="treeDlModal" class="modal hidden">
+  <div class="modal-mask"></div>
+  <div class="modal-body tree-modal-body">
+    <div class="modal-head"><h3>下载汇总数据</h3><button id="closeTreeDl" class="modal-x">×</button></div>
+    <p class="muted tree-hint">按「项目 → 日期 → 隧道」逐级选择下载范围；导出的 Excel 与汇总表格式一致（标题、黄色摘要、两级表头、明细）。</p>
+    <div class="tree-step" id="tdProjectStep">
+      <div class="tree-step-label"><span class="tree-step-no">1</span>选择项目</div>
+      <div id="tdProjects" class="tree-options"></div>
+    </div>
+    <div class="tree-step is-disabled" id="tdDateStep">
+      <div class="tree-step-label"><span class="tree-step-no">2</span>选择日期</div>
+      <div id="tdDates" class="tree-options"><span class="tree-empty">请先选择项目</span></div>
+      <label class="chk-line tree-split hidden" id="tdSplitLine"><input type="checkbox" id="tdSplitDays" checked> 全部日期按天分成多个 Sheet（不勾选则合并为一张汇总表）</label>
+    </div>
+    <div class="tree-step is-disabled" id="tdTunnelStep">
+      <div class="tree-step-label"><span class="tree-step-no">3</span>选择隧道</div>
+      <div id="tdTunnels" class="tree-options"><span class="tree-empty">请先选择项目</span></div>
+    </div>
+    <div id="tdSummary" class="tree-summary">请选择要下载的范围</div>
+    <div id="tdMsg" class="msg"></div>
+    <div class="modal-foot">
+      <button id="cancelTreeDl" class="btn-ghost">取消</button>
+      <button id="confirmTreeDl" class="btn-primary" disabled>下载汇总 Excel</button>
+    </div>
+  </div>
+</div>
+
+<script src="processor.js"></script>
+<script src="merge.js"></script>
+<script src="fill.js"></script>
+<script src="export.js"></script>
+<script src="charts.js"></script>
+<script src="supabase-config.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

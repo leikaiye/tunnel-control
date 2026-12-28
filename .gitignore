@@ -1,0 +1,27 @@
+# 不需要进仓库的本地文件
+.idea/
+.workbuddy/
+*.genie
+*.zip
+_site/
+
+# 分析/测试/历史遗留脚本与产物
+_test_out.txt
+_export_test.xlsx
+_style_test.xlsx
+seed_sql_*.txt
+seed_reports.json
+seed_data.py
+gen_seed.js
+analyze_*.py
+test_export.js
+sdk.js
+config.js
+汇总表样式示例_*.xlsx
+
+# CloudBase 手动部署用的副本目录（GitHub 部署直接用根目录文件）
+tunnel-control-deploy/
+
+# 旧版遗留、站点未引用的库
+vendor/workbuddy-cloud-sdk.js
+vendor/xlsx.full.min.js
