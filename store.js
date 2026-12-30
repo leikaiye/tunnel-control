@@ -111,23 +111,45 @@
     } catch(e){ return false; }
   }
 
-  // ===== 登录会话（本地保存，刷新页面自动续用） =====
+  // ===== 登录会话（勾选「记住我」存 localStorage 长期保留；未勾选只存 sessionStorage，关闭浏览器即失效） =====
+  var REMEMBER_KEY = 'tunnel_control_remember_v1';
+  function storageGet(area, key){
+    try { return (global[area] ? global[area].getItem(key) : null); } catch(e){ return null; }
+  }
+  function storageSet(area, key, val){
+    try {
+      if (!global[area]) return;
+      if (val === null) global[area].removeItem(key);
+      else global[area].setItem(key, val);
+    } catch(e){}
+  }
   function loadSession(){
     try {
-      var raw = global.localStorage ? global.localStorage.getItem(AUTH_KEY) : null;
+      var raw = storageGet('sessionStorage', AUTH_KEY) || storageGet('localStorage', AUTH_KEY);
       if (!raw) return null;
       var s = JSON.parse(raw);
       if (!s || !s.access_token || !s.refresh_token) return null;
+      s.remember = s.remember !== false;
       return s;
     } catch(e){ return null; }
   }
   function saveSession(s){
+    if (s && s.remember === undefined) s.remember = (session ? session.remember !== false : true);
     session = s || null;
-    try {
-      if (!global.localStorage) return;
-      if (s) global.localStorage.setItem(AUTH_KEY, JSON.stringify(s));
-      else global.localStorage.removeItem(AUTH_KEY);
-    } catch(e){}
+    storageSet('sessionStorage', AUTH_KEY, null);
+    storageSet('localStorage', AUTH_KEY, null);
+    if (s) {
+      if (s.remember) storageSet('localStorage', AUTH_KEY, JSON.stringify(s));
+      else storageSet('sessionStorage', AUTH_KEY, JSON.stringify(s));
+      storageSet('localStorage', REMEMBER_KEY, s.remember ? '1' : '0');
+    }
+  }
+  function getRememberPref(){
+    return storageGet('localStorage', REMEMBER_KEY) !== '0';
+  }
+  function withRemember(s, remember){
+    s.remember = remember !== false;
+    return s;
   }
   function toSession(data){
     if (!data || !data.access_token) throw new Error('登录返回数据异常');
@@ -408,7 +430,7 @@
   }
 
   // 登录：用户名（或邮箱）+ 密码
-  async function signIn(nameOrEmail, password){
+  async function signIn(nameOrEmail, password, remember){
     if (!cloudOn) throw new Error('当前为本机存储模式，无需登录');
     nameOrEmail = String(nameOrEmail || '').trim();
     password = String(password || '');
@@ -418,7 +440,7 @@
     status.error = '';
     try {
       var data = await authRequest('/token?grant_type=password', { email: email, password: password });
-      saveSession(toSession(data));
+      saveSession(withRemember(toSession(data), remember));
     } catch(err) {
       status.state = 'auth';
       status.error = (err && err.message) || String(err);
@@ -440,7 +462,7 @@
 
   // 注册：用户名 + 密码（Supabase 要求密码至少 6 位）
   // 成功且后台关闭了邮箱确认时自动登录；返回 { state:'ready' } 或 { state:'confirm' }
-  async function signUp(username, password){
+  async function signUp(username, password, remember){
     if (!cloudOn) throw new Error('当前为本机存储模式，无需注册');
     username = String(username || '').trim();
     password = String(password || '');
@@ -460,7 +482,7 @@
       throw err;
     }
     if (data && data.access_token) {
-      saveSession(toSession(data));
+      saveSession(withRemember(toSession(data), remember));
       try {
         var cloudRows = await apiFetchAll();
         await ensureCloudInitialized(cloudRows);
@@ -711,6 +733,7 @@
     exportAll:exportAll, importAll:importAll,
     init:init, refresh:refresh, getStatus:getStatus,
     signIn:signIn, signUp:signUp, signOut:signOut, currentUser:currentUser,
+    getRememberPref:getRememberPref,
     canDelete:canDelete, deleteRemaining:deleteRemaining,
     usernameToEmail:usernameToEmail,
     ADMIN_USERNAME:ADMIN_USERNAME, ADMIN_EMAIL:ADMIN_EMAIL, DELETE_WINDOW_MS:DELETE_WINDOW_MS,

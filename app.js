@@ -170,6 +170,8 @@
     $('appView').classList.add('hidden');
     $('loginView').classList.remove('hidden');
     setLoginMode('login');
+    var rm=$('loginRemember');
+    if(rm){ try{ rm.checked = (window.Store && S.getRememberPref) ? S.getRememberPref() : true; }catch(e){ rm.checked=true; } }
     if(msg) setMsg('loginMsg',msg); else { var lm=$('loginMsg'); if(lm) lm.textContent=''; }
     setTimeout(function(){ try{ if($('loginEmail')) $('loginEmail').focus(); }catch(e){} },60);
   }
@@ -195,19 +197,20 @@
   async function doLogin(){
     var username=$('loginEmail').value.trim();
     var pwd=$('loginPassword').value;
+    var remember=!$('loginRemember')||$('loginRemember').checked;
     if(!username||!pwd){ setMsg('loginMsg','请输入用户名和密码'); return; }
     var btn=$('loginBtn');
     btn.disabled=true;
     setMsg('loginMsg','正在登录…',true);
     try{
-      await S.signIn(username,pwd);
+      await S.signIn(username,pwd,remember);
       $('loginPassword').value='';
       setMsg('loginMsg','');
       hideLogin();
       appBooted=true;
       bootApp();
       var st=S.getStatus();
-      toast('已登录：'+(st.user||username)+(st.isAdmin?'（管理员）':''));
+      toast('已登录：'+(st.user||username)+(st.isAdmin?'（管理员）':'')+(remember?'':'（未记住登录，关闭浏览器后需重新登录）'));
     }catch(err){
       var em=((err&&err.message)||String(err)).replace(/^注册失败：/,'');
       if(/用户名或密码错误/.test(em)===false && /invalid/i.test(em)) em='用户名或密码错误';
@@ -223,11 +226,12 @@
     if(!username){ setMsg('loginMsg','请输入用户名'); return; }
     if(pwd.length<6){ setMsg('loginMsg','密码至少 6 位（Supabase 的密码长度要求）'); return; }
     if(pwd!==pwd2){ setMsg('loginMsg','两次输入的密码不一致'); return; }
+    var remember=!$('loginRemember')||$('loginRemember').checked;
     var btn=$('loginBtn');
     btn.disabled=true;
     setMsg('loginMsg','正在注册…',true);
     try{
-      var res=await S.signUp(username,pwd);
+      var res=await S.signUp(username,pwd,remember);
       if(res && res.state==='ready'){
         $('loginPassword').value=''; $('loginPassword2').value='';
         setMsg('loginMsg','');
