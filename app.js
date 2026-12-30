@@ -55,6 +55,16 @@
   // 按「循环唯一键」去重并保留信息更全的一条，避免同一天同一隧道被重复统计。
   function buildDayViews(){ return buildDayViewsFrom(state.reports); }
 
+  // 统一围岩等级写法（老数据里可能存着 1/一/I 等），不改动原记录对象，返回规整后的行
+  function withNormRock(r){
+    if(!r || !P.normRock) return r;
+    var nr=P.normRock(r.rock);
+    if(nr===r.rock) return r;
+    var c=Object.assign({}, r);
+    c.rock=nr;
+    return c;
+  }
+
   // 把一组期次的明细打平，按施工日期分组并去重（主页分级下载也复用此逻辑）
   function buildDayViewsFrom(reports){
     var byDay={};
@@ -70,7 +80,7 @@
         if(Object.prototype.hasOwnProperty.call(seen,k)){
           var loc=seen[k];
           var g0=byDay[loc.iso];
-          if(g0 && rich(r)>rich(g0.rows[loc.idx])) g0.rows[loc.idx]=r;
+          if(g0 && rich(r)>rich(g0.rows[loc.idx])) g0.rows[loc.idx]=withNormRock(r);
           if(g0){
             if(rep.reporter) g0.reporters[rep.reporter]=1;
             if(rep.period) g0.sources[rep.period]=1;
@@ -80,7 +90,7 @@
         if(!byDay[iso]) byDay[iso]={ date:iso, rows:[], reporters:{}, sources:{} };
         var g=byDay[iso];
         seen[k]={ iso:iso, idx:g.rows.length };
-        g.rows.push(r);
+        g.rows.push(withNormRock(r));
         if(rep.reporter) g.reporters[rep.reporter]=1;
         if(rep.period) g.sources[rep.period]=1;
       });
@@ -1022,8 +1032,9 @@
   }
 
   function updateFillTip(){
-    var n=state.fillRows.length;
-    $('fillTip').textContent='共 '+n+' 个循环 · 派生列自动计算'+(state.fillEditId?' · 正在编辑已存数据':'');
+    var domRows=$('fillTableWrap').querySelectorAll('tbody tr.fill-row').length;
+    var n=domRows || state.fillRows.length;
+    $('fillTip').textContent='共 '+n+' 个循环 · 派生列自动计算'+(state.fillEditId?' · 正在编辑已存数据':'')+(domRows?' · 可从 Excel 复制整行直接粘贴':'');
   }
 
   $('fillAddRow').onclick=function(){
@@ -1038,6 +1049,9 @@
     state.fillRows=window.Fill.removeRow($('fillTableWrap'), state.fillRows, ri);
     updateFillTip();
   });
+  // 从 Excel 粘贴多格时可能自动新增行 / 数量不符提示
+  $('fillTableWrap').addEventListener('fillchange',function(){ updateFillTip(); });
+  if (window.Fill) window.Fill.onNotify=function(msg){ toast(msg); setMsg('fillMsg', msg, false); };
 
   $('fillLoadBtn').onclick=function(){
     var v=$('fillLoadSelect').value;

@@ -73,6 +73,10 @@
   var FIELD_KEYS = FIELDS.map(function(f){return f.k;});
   var LABEL_MAP = {}; FIELDS.forEach(function(f){LABEL_MAP[f.k]=f.label;});
 
+  // 围岩等级标准取值（在线填报下拉选项、解析时统一替换成这些）
+  var ROCK_OPTIONS = ['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ'];
+  FIELDS.forEach(function(f){ if(f.k==='rock') f.options = ROCK_OPTIONS; });
+
   // 兼容旧代码里 window.Processor.HEADERS 的用法
   var HEADERS = LABEL_MAP;
 
@@ -93,14 +97,38 @@
     if (m) return parseFloat(m[1]);
     return toNum(s);
   }
+  // 围岩等级：任何写法统一为罗马数字 Ⅰ/Ⅱ/Ⅲ/Ⅳ/Ⅴ
+  // 兼容：1/2/3/4/5、一/二/三/四/五、壹/贰/叁/肆/伍、I/II/III/IV/V、全角字符、带“级/围岩/类”等说明
+  var ROCK_ALIAS = {
+    'Ⅰ':'Ⅰ','I':'Ⅰ','1':'Ⅰ','一':'Ⅰ','壹':'Ⅰ',
+    'Ⅱ':'Ⅱ','II':'Ⅱ','2':'Ⅱ','二':'Ⅱ','贰':'Ⅱ','两':'Ⅱ',
+    'Ⅲ':'Ⅲ','III':'Ⅲ','3':'Ⅲ','三':'Ⅲ','叁':'Ⅲ',
+    'Ⅳ':'Ⅳ','IV':'Ⅳ','4':'Ⅳ','四':'Ⅳ','肆':'Ⅳ',
+    'Ⅴ':'Ⅴ','V':'Ⅴ','5':'Ⅴ','五':'Ⅴ','伍':'Ⅴ'
+  };
+  // 夹杂写法时的匹配顺序（长罗马数字优先，避免 III 被 II/I 抢先匹配，IV 被 V 抢先匹配）
+  var ROCK_ALIAS_ORDER = ['III','IV','II','V','I','Ⅲ','Ⅳ','Ⅱ','Ⅴ','Ⅰ','3','4','2','5','1','三','四','二','五','一','叁','肆','贰','伍','壹'];
   function normRock(v) {
     if (v === null || v === undefined) return '';
-    var s = String(v).toUpperCase().replace(/\s/g,'');
-    if (s.indexOf('Ⅲ')>=0 || s.indexOf('III')>=0) return 'Ⅲ';
-    if (s.indexOf('Ⅳ')>=0 || s.indexOf('IV')>=0) return 'Ⅳ';
-    if (s.indexOf('Ⅴ')>=0 || s.indexOf('V')>=0) return 'Ⅴ';
-    if (s.indexOf('Ⅱ')>=0 || s.indexOf('II')>=0) return 'Ⅱ';
-    return String(v).trim();
+    var raw = String(v).trim();
+    if (!raw) return '';
+    // 全角转半角
+    var s = '';
+    for (var i=0;i<raw.length;i++) {
+      var c = raw.charCodeAt(i);
+      if (c === 0x3000) s += ' ';
+      else if (c >= 0xFF01 && c <= 0xFF5E) s += String.fromCharCode(c - 0xFEE0);
+      else s += raw.charAt(i);
+    }
+    s = s.toUpperCase().replace(/\s+/g,'')
+         .replace(/^[（(【\[：:]+|[)）】\]：:]+$/g,'')
+         .replace(/级围岩|围岩等级|围岩级别|围岩|等级|级别|类|级/g,'');
+    if (!s) return '';
+    if (Object.prototype.hasOwnProperty.call(ROCK_ALIAS, s)) return ROCK_ALIAS[s];
+    for (var j=0;j<ROCK_ALIAS_ORDER.length;j++) {
+      if (s.indexOf(ROCK_ALIAS_ORDER[j]) >= 0) return ROCK_ALIAS[ROCK_ALIAS_ORDER[j]];
+    }
+    return raw;
   }
   function clean(v) { return (v===null||v===undefined)?'':String(v).trim(); }
   function r3(v){ return v===null?null:+v.toFixed(3); }
@@ -403,6 +431,7 @@
 
   global.Processor = {
     FIELDS: FIELDS, FIELD_KEYS: FIELD_KEYS, COL: COL, HEADERS: HEADERS,
+    ROCK_OPTIONS: ROCK_OPTIONS,
     parseWorkbook: parseWorkbook, normalizeRow: normalizeRow,
     consolidate: consolidate, buildSummaryText: buildSummaryText, scores: scores,
     toNum: toNum, advanceNum: advanceNum, normRock: normRock,
